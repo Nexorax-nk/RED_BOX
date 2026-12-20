@@ -1,0 +1,30 @@
+/* Redbox draws its own field borders. Keep keyboard focus on the outer field. */
+input:focus,
+textarea:focus {
+  outline: none !important;
+  caret-color: #ff4054;
+}
+
+div:has(> input:focus-visible),
+div:has(> textarea:focus-visible) {
+  outline: 1px solid #ed283e;
+  outline-offset: 1px;
+}
+
+/* Keep web scroll controls consistent with Redbox surfaces. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #55545a #151517;
+}
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #151517; border-radius: 8px; }
+::-webkit-scrollbar-thumb {
+  background: #55545a;
+  border: 2px solid #151517;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background: #a4a1a8; }
+::-webkit-scrollbar-corner { background: #151517; }
+
+#agent-thread { scrollbar-width: none; }
+#agent-thread::-webkit-scrollbar { display: none; }
