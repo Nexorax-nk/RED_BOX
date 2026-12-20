@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  Snapshots:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expireJobs
+            Prefix: jobs/
+            Status: Enabled
+            ExpirationInDays: 1
+  Cluster:
+    Type: AWS::ECS::Cluster
+  Network:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Redbox outbound HTTPS only
+      VpcId: vpc-0f1efff3f777fa0f9
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+  Worker:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '256'
+      Memory: '512'
+      ContainerDefinitions:
+        - Name: worker
+          Image: public.ecr.aws/docker/library/node:22-bookworm-slim
+          Essential: true
+          User: '1000:1000'
+          WorkingDirectory: /tmp
+          EntryPoint: ['timeout','180','node','-e']
+          Command: ['process.exit(0)']
+          LinuxParameters:
+            InitProcessEnabled: true
+            Capabilities:
+              Drop: [ALL]
+Outputs:
+  REDBOXBUCKET:
+    Value: !Ref Snapshots
+  REDBOXCLUSTER:
+    Value: !Ref Cluster
+  REDBOXGROUP:
+    Value: !Ref Network
+  REDBOXTASK:
+    Value: !Ref Worker
