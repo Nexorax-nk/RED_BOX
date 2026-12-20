@@ -8,6 +8,7 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "app.redbox.mobile",
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/redbox-icon.png",
         "backgroundColor": "#000000"

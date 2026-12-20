@@ -1,9 +1,15 @@
-import { useGithub } from './github';
+import { request, useGithub } from './github';
 import Surface from './Surface';
 import { Cube } from './ChatArt';
-import { useState } from 'react';
-import { Image, Linking, View, Text, Pressable, TextInput, Modal, Switch, StyleSheet, ScrollView } from 'react-native';
-import { Box, Bell, Palette, Moon, Sun, Monitor, LogOut, Layers, GitPullRequest, GitBranch, ShieldCheck, Coins, ChevronRight, Pencil, CodeXml, X } from 'lucide-react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Linking, View, Text, Pressable, TextInput, Modal, Switch, StyleSheet, ScrollView } from 'react-native';
+import { Activity, Box, Bell, Palette, Moon, Sun, Monitor, LogOut, Layers, GitPullRequest, GitBranch, Mic, RefreshCw, ShieldCheck, Sparkles, Terminal, Coins, ChevronRight, Pencil, CodeXml, X } from 'lucide-react-native';
+
+type QuotaBucket = { used: number; limit: number; remaining: number; resetAt: number | null };
+type JudgeUsage = { expires: number; agent: QuotaBucket; compute: QuotaBucket; voice: QuotaBucket };
+const usageCache = new Map<string, JudgeUsage | null>();
+const expiryFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export const defaults = {name:'Naveen Kumar', role:'Developer', notifications:true, theme:'Dark', connected:true};
 type Props = {
@@ -29,6 +35,42 @@ export default function Profile({profile,update,scale:s,light,projects,navigate,
   const red = light?'#c41022':'#ff293b';
   const initials = profile.name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase() || '?';
   const {account,repos,refresh,loading,error}=useGithub();
+  const isJudgeBuild = process.env.EXPO_PUBLIC_JUDGE === '1';
+  const [usage, setUsage] = useState<JudgeUsage | null | undefined>(() =>
+    account ? usageCache.get(account.session) : undefined
+  );
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageError, setUsageError] = useState('');
+  const syncUsage = useCallback(async (signal?: AbortSignal) => {
+    if (!account) return;
+    setUsageLoading(true);
+    setUsageError('');
+    try {
+      const data = await request('usage', account.session, signal);
+      if (signal?.aborted) return;
+      const next: JudgeUsage | null = data?.judge ?? null;
+      usageCache.set(account.session, next);
+      setUsage(next);
+    } catch (e) {
+      if (!signal?.aborted) {
+        setUsageError(e instanceof Error ? e.message : 'Could not load quotas.');
+      }
+    } finally {
+      if (!signal?.aborted) setUsageLoading(false);
+    }
+  }, [account]);
+  useEffect(() => {
+    if (!account) {
+      setUsage(undefined);
+      setUsageError('');
+      return;
+    }
+    const cached = usageCache.get(account.session);
+    if (cached !== undefined) setUsage(cached);
+    const controller = new AbortController();
+    void syncUsage(controller.signal);
+    return () => controller.abort();
+  }, [account, syncUsage]);
   const repositories = account?repos.map(r=>r.name): [...new Set([...projects,'demo-app','mobile-ui','docs','cli','design-system','worker'])];
   const pullRequests = [
     'Update dashboard layout', 'Handle API timeouts', 'Improve onboarding', 'Add profile settings',
@@ -123,6 +165,76 @@ export default function Profile({profile,update,scale:s,light,projects,navigate,
           </Pressable>)}
       </View>
     </View>
+    {account && (usage !== null || isJudgeBuild) && <>
+      <View style={[styles.row,{justifyContent:'space-between',marginTop:20,marginBottom:8}]}>
+        {text('Daily Review Quotas',16,true)}
+        <Pressable accessibilityRole="button" accessibilityLabel="Refresh review quotas" hitSlop={8} disabled={usageLoading}
+          onPress={()=>void syncUsage()} style={[styles.row,{gap:5,paddingHorizontal:10,minHeight:30,borderRadius:16,backgroundColor:light?'#ececef':'#232327',opacity:usageLoading?0.6:1}]}>
+          {usageLoading?<ActivityIndicator size="small" color={red}/>:<RefreshCw size={12.5} color={red}/>}
+          {text(usageLoading?'Syncing':'Refresh',12,true,red)}
+        </Pressable>
+      </View>
+      <View style={[card,{padding:15,gap:12,borderColor:light?'#e2d4d6':'#44262b'}]}>
+        <View style={[styles.row,{justifyContent:'space-between',gap:10}]}>
+          <View style={[styles.row,{gap:9,flex:1,justifyContent:'flex-start'}]}>
+            <View style={[styles.row,{width:34,height:34,borderRadius:10,backgroundColor:light?'#fee2e4':'#3a141a'}]}>
+              <Activity size={18} color={red}/>
+            </View>
+            <View style={{flex:1,gap:1}}>
+              {text('Per-Account Limits',14.5,true)}
+              {text(usage?.expires?'Access until '+expiryFmt.format(usage.expires):'24h rolling allowance per GitHub user',11.5,false,muted)}
+            </View>
+          </View>
+          <View style={[styles.row,{paddingHorizontal:9,minHeight:24,borderRadius:14,gap:5,backgroundColor:light?'#dcfce7':'#0d3a22',borderWidth:1,borderColor:light?'#86efac':'#1f7a48'}]}>
+            <View style={{width:6,height:6,borderRadius:3,backgroundColor:'#22c55e'}}/>
+            {text('Active',11,true,light?'#166534':'#86efac')}
+          </View>
+        </View>
+        {divider}
+        {usage ? <>
+          {([
+            ['AI Agent Runs', Sparkles, usage.agent],
+            ['Compute & Bash', Terminal, usage.compute],
+            ['Voice Prompts', Mic, usage.voice],
+          ] as const).map(([label, Icon, stat]) => {
+            const pct = stat.limit > 0 ? Math.min(100, Math.round((stat.used / stat.limit) * 100)) : 0;
+            const low = stat.remaining === 0;
+            const warn = !low && stat.remaining <= Math.ceil(stat.limit * 0.25);
+            const barColor = low ? '#ef4444' : warn ? '#f59e0b' : red;
+            const pillBg = low ? (light?'#fee2e2':'#431418') : warn ? (light?'#fef3c7':'#3d2b0d') : (light?'#dcfce7':'#0f3520');
+            const pillFg = low ? (light?'#b91c1c':'#fca5a5') : warn ? (light?'#b45309':'#fcd34d') : (light?'#15803d':'#86efac');
+            return <View key={label} style={{gap:6}}>
+              <View style={[styles.row,{justifyContent:'space-between',gap:8}]}>
+                <View style={[styles.row,{gap:8,flex:1,justifyContent:'flex-start'}]}>
+                  <View style={[styles.row,{width:26,height:26,borderRadius:8,backgroundColor:light?'#f4f4f6':'#26262a'}]}>
+                    <Icon size={14} color={ink}/>
+                  </View>
+                  <View style={{flex:1}}>{text(label,13.5,true)}</View>
+                </View>
+                <View style={[styles.row,{gap:7}]}>
+                  {text(stat.used+' / '+stat.limit,12.5,true,ink)}
+                  <View style={{paddingHorizontal:7,paddingVertical:2,borderRadius:10,backgroundColor:pillBg}}>
+                    <Text style={{fontFamily:'Bold',fontSize:11,color:pillFg}}>{stat.remaining+' left'}</Text>
+                  </View>
+                </View>
+              </View>
+              <View style={{height:6,borderRadius:6,backgroundColor:light?'#e5e7eb':'#28282d',overflow:'hidden'}}>
+                <View style={{height:'100%',width:pct+'%',borderRadius:6,backgroundColor:barColor}}/>
+              </View>
+              {!!stat.resetAt && text('Resets at '+timeFmt.format(stat.resetAt),11,false,muted)}
+            </View>;
+          })}
+          {divider}
+          {text('Quotas are isolated per GitHub account so your tests never use another reviewer’s allowance.',11.5,false,muted,2)}
+        </> : usageError ? <View style={{gap:8}}>
+          {text(usageError,12.5,false,red,2)}
+          {button('Retry quota check',()=>void syncUsage())}
+        </View> : <View style={[styles.row,{gap:8,paddingVertical:6,justifyContent:'flex-start'}]}>
+          <ActivityIndicator size="small" color={red}/>
+          {text('Loading review quotas…',12.5,false,muted)}
+        </View>}
+      </View>
+    </>}
     {heading('Account')}
     <View style={[card,{paddingHorizontal:14}]}>
       {row('Connected Accounts',account?'GitHub · '+account.login:profile.connected?'GitHub · naveen-dev (demo)':'Connect a demo account',light?<GitBranch size={20} color={ink}/>:art(215,1062,33,33))}
