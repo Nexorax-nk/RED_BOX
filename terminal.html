@@ -1,0 +1,28 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/term/css/xterm.css">
+<style>html,body,#shell{margin:0;height:100%;background:#0d0c10;overflow:hidden}</style>
+<div id="shell"></div>
+<script src="/term/lib/xterm.js"></script>
+<script>
+const node=document.querySelector('#shell');
+const term=new Terminal({fontSize:13,cursorBlink:true,scrollback:2000,theme:{background:'#0d0c10',foreground:'#ece9ef',cursor:'#ff465a',selectionBackground:'#7e2038'}});
+term.open(node);
+const send=data=>window.ReactNativeWebView?window.ReactNativeWebView.postMessage(JSON.stringify(data)):parent.postMessage(data,location.origin);
+term.onData(input=>send({input}));
+function receive(e){
+ if(e.source&&e.source!==parent&&e.source!==window)return;
+ const d=typeof e.data==='string'?JSON.parse(e.data):e.data;
+ if(d.reset){term.reset();term.focus()}
+ if(d.output)term.write(d.output);
+ if(d.focus)term.focus();
+}
+window.addEventListener('message',receive);
+document.addEventListener('message',receive);
+new ResizeObserver(()=>{
+ const cell=node.querySelector('.xterm-screen').getBoundingClientRect();
+ if(!cell.width)return;
+ const cols=Math.max(20,Math.floor((node.clientWidth-12)*term.cols/cell.width));
+ const rows=Math.max(4,Math.floor(node.clientHeight*term.rows/cell.height));
+ term.resize(cols,rows);send({cols,rows});
+}).observe(node);
+</script>
