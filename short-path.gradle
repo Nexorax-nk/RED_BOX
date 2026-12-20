@@ -1,0 +1,8 @@
+// Keep generated React Native object filenames within Windows path limits.
+allprojects { p ->
+  p.plugins.withId("com.android.application") {
+    p.androidComponents.finalizeDsl { dsl ->
+      dsl.defaultConfig.externalNativeBuild.cmake.arguments.add("-DCMAKE_OBJECT_PATH_MAX=256")
+    }
+  }
+}

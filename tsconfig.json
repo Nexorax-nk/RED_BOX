@@ -1,0 +1,7 @@
+{
+  "extends": "expo/tsconfig.base",
+  "exclude": ["dist", "node_modules"], "compilerOptions": {
+    "strict": true
+  }
+}
+
