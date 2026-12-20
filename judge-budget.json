@@ -1,0 +1,1 @@
+{"BudgetName":"RedboxJudges100","BudgetLimit":{"Amount":"100","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST","CostTypes":{"IncludeCredit":false,"IncludeRefund":false,"IncludeTax":true,"IncludeSupport":true,"IncludeSubscription":true,"UseAmortized":false,"UseBlended":false}}

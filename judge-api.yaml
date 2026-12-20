@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: RedboxReview
+      ProtocolType: HTTP
+  LinkGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Redbox gateway
+      VpcId: vpc-0f1efff3f777fa0f9
+  HostGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Redbox backend only from API Gateway
+      VpcId: vpc-0f1efff3f777fa0f9
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8190
+          ToPort: 8190
+          SourceSecurityGroupId: !Ref LinkGroup
+  Link:
+    Type: AWS::ApiGatewayV2::VpcLink
+    Properties:
+      Name: RedboxReview
+      SubnetIds: [subnet-00d20eec076458af0, subnet-0c9d729f55cff4c72]
+      SecurityGroupIds: [!Ref LinkGroup]
+  DnsNamespace:
+    Type: AWS::ServiceDiscovery::PrivateDnsNamespace
+    Properties:
+      Name: redbox-review.internal
+      Vpc: vpc-0f1efff3f777fa0f9
+  DnsDiscovery:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: api
+      NamespaceId: !Ref DnsNamespace
+      DnsConfig:
+        RoutingPolicy: MULTIVALUE
+        DnsRecords:
+          - Type: SRV
+            TTL: 15
+      HealthCheckCustomConfig:
+        FailureThreshold: 1
+  Proxy:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: ANY
+      ConnectionType: VPC_LINK
+      ConnectionId: !Ref Link
+      IntegrationUri: !GetAtt DnsDiscovery.Arn
+      PayloadFormatVersion: '1.0'
+      RequestParameters:
+        overwrite:header.x-redbox-source: '$context.identity.sourceIp'
+  Route:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: '$default'
+      Target: !Join ['/',[integrations,!Ref Proxy]]
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: Route
+    Properties:
+      ApiId: !Ref Api
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+  Data:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: Purge
+            Status: Enabled
+            ExpirationInDays: 8
+  Cluster:
+    Type: AWS::ECS::Cluster
+Outputs:
+  Url:
+    Value: !GetAtt Api.ApiEndpoint
+  Bucket:
+    Value: !Ref Data
+  Cluster:
+    Value: !Ref Cluster
+  SecurityGroup:
+    Value: !Ref HostGroup
+  Discovery:
+    Value: !Ref DnsDiscovery
+  ApiId:
+    Value: !Ref Api

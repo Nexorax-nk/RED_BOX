@@ -1,0 +1,225 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Redbox isolated judge backend ECS Fargate runtime
+Parameters:
+  InviteHash:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '^[a-f0-9]{64}$'
+  ExpiresAt:
+    Type: String
+    AllowedPattern: '^[0-9]{13}$'
+  DiscoveryArn:
+    Type: String
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /ecs/redbox-judge-server
+      RetentionInDays: 7
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RedboxJudgeRuntime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - arn:aws:s3:::redbox-judge-api-data-4vy30rqptc34
+                  - arn:aws:s3:::redbox-judge-api-data-4vy30rqptc34/*
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                Resource: arn:aws:dynamodb:us-east-2:937370810634:table/redbox-svc-judges-State-1VNRYNXB0S8YF
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:ChangeMessageVisibility
+                Resource: arn:aws:sqs:us-east-2:937370810634:redbox-svc-judges-Jobs-28RdgJfikJcU
+              - Effect: Allow
+                Action: execute-api:Invoke
+                Resource: arn:aws:execute-api:us-east-2:937370810634:4tsawb27og/*/POST/jobs
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: Redbox/Agent
+              - Effect: Allow
+                Action: ecs:RunTask
+                Resource:
+                  - arn:aws:ecs:us-east-2:937370810634:task-definition/redbox-workspaces-Worker-lV1KrGO6op2p:*
+                  - arn:aws:ecs:us-east-2:937370810634:task-definition/redbox-interactive:*
+                Condition:
+                  ArnEquals:
+                    ecs:cluster: arn:aws:ecs:us-east-2:937370810634:cluster/redbox-judge-api-Cluster-piOGCu0bPx0O
+              - Effect: Allow
+                Action:
+                  - ecs:DescribeTasks
+                  - ecs:StopTask
+                Resource: arn:aws:ecs:us-east-2:937370810634:task/redbox-judge-api-Cluster-piOGCu0bPx0O/*
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                  - bedrock-mantle:*
+                Resource: '*'
+              - Effect: Allow
+                Action: polly:SynthesizeSpeech
+                Resource: '*'
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: redbox-judge-server
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '512'
+      Memory: '1024'
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: server
+          Image: public.ecr.aws/docker/library/node:22-bookworm-slim
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8190
+              Protocol: tcp
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: us-east-2
+              awslogs-stream-prefix: server
+          HealthCheck:
+            Command:
+              - CMD-SHELL
+              - node -e "fetch('http://127.0.0.1:8190/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+            Interval: 15
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 45
+          EntryPoint: [node, -e]
+          Command:
+            - |
+              const crypto = require('node:crypto');
+              const fs = require('node:fs');
+              const { execFileSync, spawn } = require('node:child_process');
+              const h = s => crypto.createHash('sha256').update(s).digest('hex');
+              const m = (k, s) => crypto.createHmac('sha256', k).update(s).digest();
+              (async () => {
+                const credsRes = await fetch('http://169.254.170.2' + process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI);
+                if (!credsRes.ok) throw Error('Creds ' + credsRes.status);
+                const { AccessKeyId, SecretAccessKey, Token } = await credsRes.json();
+                const region = process.env.AWS_REGION || 'us-east-2';
+                const bucket = process.env.REDBOX_BUCKET;
+                const key = process.env.REDBOX_RUNTIME_KEY;
+                const host = bucket + '.s3.' + region + '.amazonaws.com';
+                const uri = '/' + key.split('/').map(encodeURIComponent).join('/');
+                const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+                const dateStamp = amzDate.slice(0, 8);
+                const payload = h('');
+                const hdrs = { host, 'x-amz-content-sha256': payload, 'x-amz-date': amzDate, ...(Token ? { 'x-amz-security-token': Token } : {}) };
+                const names = Object.keys(hdrs).sort();
+                const canon = ['GET', uri, '', names.map(n => n + ':' + hdrs[n]).join('\n') + '\n', names.join(';'), payload].join('\n');
+                const scope = dateStamp + '/' + region + '/s3/aws4_request';
+                const strToSign = ['AWS4-HMAC-SHA256', amzDate, scope, h(canon)].join('\n');
+                const kSign = m(m(m(m('AWS4' + SecretAccessKey, dateStamp), region), 's3'), 'aws4_request');
+                const sig = crypto.createHmac('sha256', kSign).update(strToSign).digest('hex');
+                hdrs.Authorization = `AWS4-HMAC-SHA256 Credential=${AccessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${sig}`;
+                const s3Res = await fetch('https://' + host + uri, { headers: hdrs });
+                if (!s3Res.ok) throw Error('Runtime S3 fetch failed: ' + s3Res.status);
+                fs.mkdirSync('/app', { recursive: true });
+                execFileSync('tar', ['-xzf', '-', '-C', '/app'], { input: Buffer.from(await s3Res.arrayBuffer()) });
+                const child = spawn('node', ['preview.mjs'], { cwd: '/app', stdio: 'inherit' });
+                for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => child.kill(s));
+                child.on('exit', code => process.exit(code ?? 1));
+              })().catch(e => { console.error(e); process.exit(1); });
+          Environment:
+            - Name: AWS_REGION
+              Value: us-east-2
+            - Name: GITHUB_CLIENT_ID
+              Value: Iv23liZGnlvckeFFyH0A
+            - Name: GITHUB_APP_SLUG
+              Value: redbox-nexorax
+            - Name: REDBOX_JUDGE
+              Value: '1'
+            - Name: REDBOX_ORIGIN
+              Value: https://yvph9glr56.execute-api.us-east-2.amazonaws.com
+            - Name: REDBOX_INVITE_HASH
+              Value: !Ref InviteHash
+            - Name: REDBOX_EXPIRES
+              Value: !Ref ExpiresAt
+            - Name: REDBOX_BUCKET
+              Value: redbox-judge-api-data-4vy30rqptc34
+            - Name: REDBOX_RUNTIME_KEY
+              Value: _runtime/judge-server.tar.gz
+            - Name: REDBOX_CLUSTER
+              Value: redbox-judge-api-Cluster-piOGCu0bPx0O
+            - Name: REDBOX_GROUP
+              Value: sg-0fb1d3fbfa3783ef0
+            - Name: REDBOX_TASK
+              Value: arn:aws:ecs:us-east-2:937370810634:task-definition/redbox-workspaces-Worker-lV1KrGO6op2p:1
+            - Name: REDBOX_TERMINAL_TASK
+              Value: arn:aws:ecs:us-east-2:937370810634:task-definition/redbox-interactive:1
+            - Name: REDBOX_MODEL
+              Value: openai.gpt-oss-20b
+            - Name: REDBOX_FALLBACK_MODELS
+              Value: openai.gpt-oss-120b
+            - Name: REDBOX_TABLE
+              Value: redbox-svc-judges-State-1VNRYNXB0S8YF
+            - Name: REDBOX_QUEUE
+              Value: https://sqs.us-east-2.amazonaws.com/937370810634/redbox-svc-judges-Jobs-28RdgJfikJcU
+            - Name: REDBOX_GATEWAY
+              Value: https://4tsawb27og.execute-api.us-east-2.amazonaws.com
+  ServerService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: redbox-judge-server
+      Cluster: redbox-judge-api-Cluster-piOGCu0bPx0O
+      LaunchType: FARGATE
+      DesiredCount: 1
+      TaskDefinition: !Ref TaskDefinition
+      HealthCheckGracePeriodSeconds: 60
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets:
+            - subnet-00d20eec076458af0
+            - subnet-0c9d729f55cff4c72
+          SecurityGroups:
+            - sg-00ec1e21ed20621a8
+      ServiceRegistries:
+        - RegistryArn: !Ref DiscoveryArn
+          ContainerName: server
+          ContainerPort: 8190
+Outputs:
+  ServiceName:
+    Value: !GetAtt ServerService.Name
+  TaskDefinitionArn:
+    Value: !Ref TaskDefinition

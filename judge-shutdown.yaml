@@ -1,0 +1,113 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Automated Redbox judge shutdown when RedboxJudges100 budget triggers
+Resources:
+  ShutdownTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: redbox-judge-budget-shutdown
+  ShutdownTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref ShutdownTopic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: budgets.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref ShutdownTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+  ShutdownRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RedboxJudgeShutdownOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: arn:aws:logs:us-east-1:937370810634:log-group:/aws/lambda/RedboxJudgeBudgetShutdown:*
+              - Effect: Allow
+                Action: ecs:UpdateService
+                Resource: arn:aws:ecs:us-east-2:937370810634:service/redbox-judge-api-Cluster-piOGCu0bPx0O/redbox-judge-server
+              - Effect: Allow
+                Action: ecs:ListTasks
+                Resource: '*'
+                Condition:
+                  ArnEquals:
+                    ecs:cluster: arn:aws:ecs:us-east-2:937370810634:cluster/redbox-judge-api-Cluster-piOGCu0bPx0O
+              - Effect: Allow
+                Action: ecs:StopTask
+                Resource: arn:aws:ecs:us-east-2:937370810634:task/redbox-judge-api-Cluster-piOGCu0bPx0O/*
+              - Effect: Allow
+                Action: apigateway:PATCH
+                Resource: arn:aws:apigateway:us-east-2::/apis/yvph9glr56/stages/*
+  ShutdownFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: RedboxJudgeBudgetShutdown
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Timeout: 30
+      Role: !GetAtt ShutdownRole.Arn
+      Code:
+        ZipFile: |
+          const { ECSClient, UpdateServiceCommand, ListTasksCommand, StopTaskCommand } = require('@aws-sdk/client-ecs');
+          const { ApiGatewayV2Client, UpdateStageCommand } = require('@aws-sdk/client-apigatewayv2');
+          const region = 'us-east-2';
+          const cluster = 'redbox-judge-api-Cluster-piOGCu0bPx0O';
+          const service = 'redbox-judge-server';
+          const apiId = 'yvph9glr56';
+          exports.handler = async (event) => {
+            const ecs = new ECSClient({ region });
+            const apigw = new ApiGatewayV2Client({ region });
+            const tasks = await ecs.send(new ListTasksCommand({ cluster, desiredStatus: 'RUNNING' }));
+            if (event && event.dryRun && !event.Records) {
+              return { ok: true, dryRun: true, runningTasks: (tasks.taskArns || []).length };
+            }
+            await apigw.send(new UpdateStageCommand({
+              ApiId: apiId,
+              StageName: '$default',
+              DefaultRouteSettings: { ThrottlingBurstLimit: 0, ThrottlingRateLimit: 0 },
+            })).catch(err => console.warn('UpdateStage failed', err.message));
+            await ecs.send(new UpdateServiceCommand({ cluster, service, desiredCount: 0 }))
+              .catch(err => console.warn('UpdateService failed', err.message));
+            for (const task of tasks.taskArns || []) {
+              await ecs.send(new StopTaskCommand({
+                cluster,
+                task,
+                reason: 'RedboxJudges100 budget threshold exceeded',
+              })).catch(err => console.warn('StopTask failed', task, err.message));
+            }
+            return { ok: true, stoppedTasks: (tasks.taskArns || []).length };
+          };
+  ShutdownPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ShutdownFunction
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref ShutdownTopic
+  ShutdownSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref ShutdownTopic
+      Protocol: lambda
+      Endpoint: !GetAtt ShutdownFunction.Arn
+Outputs:
+  TopicArn:
+    Value: !Ref ShutdownTopic
+  LambdaArn:
+    Value: !GetAtt ShutdownFunction.Arn

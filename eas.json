@@ -1,0 +1,18 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "judge": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_JUDGE": "1",
+        "EXPO_PUBLIC_API_URL": "https://yvph9glr56.execute-api.us-east-2.amazonaws.com"
+      },
+      "credentialsSource": "remote"
+    }
+  }
+}
