@@ -36,4 +36,13 @@ test('judge controls verify invite codes, expiry and per-user quotas',()=>{
   let pollOk=false;
   controls.quota({body:{action:'continue'},isPolling:true},Object.assign(res(),{locals:{session:{owner:77}}}),()=>{pollOk=true;});
   assert.equal(pollOk,true);
+
+  const u77=controls.usage(77);
+  assert.equal(u77.agent.used,20);
+  assert.equal(u77.agent.remaining,0);
+  assert.equal(u77.compute.used,0);
+  assert.equal(u77.compute.remaining,4);
+  const u88=controls.usage(88);
+  assert.equal(u88.agent.used,0);
+  assert.equal(u88.agent.limit,20);
 });

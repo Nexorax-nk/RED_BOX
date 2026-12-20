@@ -107,7 +107,7 @@ async function pages(path,key,token) {
   }
 }
 
-app.use(['/auth/repos','/auth/files','/auth/workspace'],async(req,res,next)=>{
+app.use(['/auth/repos','/auth/files','/auth/workspace','/auth/usage'],async(req,res,next)=>{
   res.locals.session=sessions.get(req.get('Authorization'));
   if(!res.locals.session)return res.status(401).json({error:'Session expired. Sign in again.'});
   if(cloud&&(await cloud.get(sessionKey(req.get('Authorization'))))?.owner!==res.locals.session.owner)
@@ -115,6 +115,7 @@ app.use(['/auth/repos','/auth/files','/auth/workspace'],async(req,res,next)=>{
   next();
 });
 
+app.post('/auth/usage',(req,res)=>{res.json({judge:controls?controls.usage(res.locals.session.owner):null});});
 app.post('/auth/workspace',express.json({limit:'1mb'}),(req,res,next)=>{req.isPolling=worker?.isPolling(res.locals.session.owner,req.body?.id);next();},controls?.quota||pass,worker?.route||workspace);
 app.post('/auth/repos', async (req,res) => {
   const session=res.locals.session;

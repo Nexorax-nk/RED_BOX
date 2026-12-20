@@ -82,9 +82,13 @@ Resources:
         RestrictPublicBuckets: true
       LifecycleConfiguration:
         Rules:
+          - Id: ExpireJobs
+            Prefix: jobs/
+            Status: Enabled
+            ExpirationInDays: 1
           - Id: Purge
             Status: Enabled
-            ExpirationInDays: 8
+            ExpirationInDays: 35
   Cluster:
     Type: AWS::ECS::Cluster
 Outputs:

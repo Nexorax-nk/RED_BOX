@@ -38,6 +38,21 @@ export function judgeControls(app,config=process.env){
    if(!limit(quotas,kind+':'+res.locals.session.owner,max,86400000)||!limit(quotas,'all:'+kind,max*8,86400000))
      return res.status(429).json({error:'The daily review limit for this feature has been reached.'});
    next();
+  },
+  usage(owner){
+   const now=Date.now();
+   const stat=(kind,limitMax)=>{
+    const entry=quotas.get(kind+':'+owner);
+    const active=entry&&entry.until>now;
+    const used=active?Math.min(entry.count,limitMax):0;
+    return {used,limit:limitMax,remaining:Math.max(0,limitMax-used),resetAt:active?entry.until:null};
+   };
+   return {
+    expires:Number(config.REDBOX_EXPIRES),
+    agent:stat('agent',20),
+    compute:stat('compute',4),
+    voice:stat('voice',10),
+   };
   }
  };
 }
