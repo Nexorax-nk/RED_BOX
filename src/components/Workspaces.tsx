@@ -1,4 +1,4 @@
-import {useGithub} from './github';
+import {useGithub} from '../lib/github';
 import { router } from 'expo-router';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { View, Pressable, Text, TextInput, Image, StyleSheet, Modal } from 'react-native';
@@ -92,7 +92,7 @@ export default function Workspaces({projects,update,scale:s,light,art}:Props) {
       style={[styles.row,card,{minHeight:76,borderColor:red,paddingVertical:14,paddingLeft:16,paddingRight:86,gap:12}]}>
       <Surface red/>
       <View pointerEvents="none" style={{position:'absolute',right:0,bottom:0,width:188*cubeScale,height:154*cubeScale,overflow:'hidden'}}>
-        <Image fadeDuration={0} source={require('./assets/workspaces.png')} style={{position:'absolute',width:941*cubeScale,height:1672*cubeScale,left:-707*cubeScale,top:-471*cubeScale}}/>
+        <Image fadeDuration={0} source={require('../../assets/workspaces.png')} style={{position:'absolute',width:941*cubeScale,height:1672*cubeScale,left:-707*cubeScale,top:-471*cubeScale}}/>
         <View style={StyleSheet.absoluteFill}>
           <Svg width="100%" height="100%">
             <Defs>

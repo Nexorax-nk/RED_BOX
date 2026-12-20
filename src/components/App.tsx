@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -74,12 +74,14 @@ const Artwork = memo(function Artwork({ x, y, w, h, displayW, displayH }: {
   const sy = displayH / h;
   return (
     <View style={{ width: displayW, height: displayH, overflow: 'hidden' }}>
-      <Image fadeDuration={0} accessible={false} source={require('./assets/onboarding.png')} resizeMode="stretch"
+      <Image fadeDuration={0} accessible={false} source={require('../../assets/onboarding.png')} resizeMode="stretch"
         style={{ position: 'absolute', width: 1536 * sx, height: 1024 * sy,
           left: -x * sx, top: -y * sy }} />
     </View>
   );
 });
+
+const triggerHaptic = () => { if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {}); };
 
 function Introduction({ onDone }: { onDone: () => void }) {
   const [index, setIndex] = useState(0);
@@ -94,14 +96,11 @@ function Introduction({ onDone }: { onDone: () => void }) {
   const bodySize = clamp(Math.round(width * 0.042), 14, 17);
   const buttonH = clamp(Math.round(width * 0.145), 50, 56);
   const slide = slides[index];
-  const haptic = useCallback(() => { if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {}); }, []);
-  const hapticRef = useRef(haptic);
-  hapticRef.current = haptic;
   const swipe = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy),
     onPanResponderRelease: (_, { dx }) => {
       if (Math.abs(dx) > 45) {
-        hapticRef.current();
+        triggerHaptic();
         setIndex((current) => Math.max(0, Math.min(slides.length - 1, current + Math.sign(-dx))));
       }
     },
@@ -128,7 +127,7 @@ function Introduction({ onDone }: { onDone: () => void }) {
               accessibilityRole="button"
               hitSlop={12}
               onPress={() => {
-                haptic();
+                triggerHaptic();
                 onDone();
               }}
               style={styles.skipButton}
@@ -168,7 +167,7 @@ function Introduction({ onDone }: { onDone: () => void }) {
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                haptic();
+                triggerHaptic();
                 if (index >= slides.length - 1) onDone();
                 else setIndex(index + 1);
               }}
@@ -198,10 +197,7 @@ export default function App() {
   }, [ready]);
 
   useEffect(() => {
-    if (cachedSeen !== null) {
-      setSeen(cachedSeen);
-      return;
-    }
+    if (cachedSeen !== null) return;
     let active = true;
     void readOnboarded().then((value) => {
       cachedSeen = value;

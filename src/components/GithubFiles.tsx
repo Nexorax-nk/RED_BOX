@@ -1,24 +1,25 @@
 import {useEffect,useState} from 'react';
 import {Pressable,Text,View} from 'react-native';
-import {request,useGithub} from './github';
+import {request,useGithub} from '../lib/github';
 
 type Entry={name:string;path:string;type:string};
-type Result={files?:Entry[];content?:string;error?:string};
+type Result={key:string;files?:Entry[];content?:string;error?:string};
 
 export default function GithubFiles({repo}:{repo:string}){
   const session=useGithub(s=>s.account?.session);
   const [path,open]=useState('');
   const [version,retry]=useState(0);
-  const [result,set]=useState<Result>();
+  const [state,set]=useState<Result>();
+  const requestKey=repo+':'+path+':'+version;
   useEffect(()=>{
     if(!session)return;
     const controller=new AbortController();
-    set(undefined);
     request('files?repo='+encodeURIComponent(repo)+'&path='+encodeURIComponent(path),session,controller.signal)
-      .then(data=>{if(!controller.signal.aborted)set(data);})
-      .catch(e=>{if(!controller.signal.aborted)set({error:e.message});});
+      .then(data=>{if(!controller.signal.aborted)set({key:requestKey,...data});})
+      .catch(e=>{if(!controller.signal.aborted)set({key:requestKey,error:e.message});});
     return ()=>controller.abort();
-  },[repo,path,session,version]);
+  },[repo,path,session,requestKey]);
+  const result=state?.key===requestKey?state:undefined;
   const label={color:'#eee',fontSize:15,lineHeight:23};
   function link(title:string,action:()=>void){
     return <Pressable accessibilityRole="button" key={title} onPress={action} style={{paddingVertical:12}}>

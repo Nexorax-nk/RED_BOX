@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { Workspace } from './Workspaces';
-import { defaults } from './Profile';
+import type { Workspace } from '../components/Workspaces';
+import { defaults } from '../components/Profile';
 
 const initial = {
   projects: [] as Workspace[],

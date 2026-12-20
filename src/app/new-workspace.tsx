@@ -1,4 +1,4 @@
-import {request,useGithub} from '../../github';
+import {request,useGithub} from '../lib/github';
 import Svg, { Path } from 'react-native-svg';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { router } from 'expo-router';
@@ -7,8 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, GitBranch, RefreshCw, Search, SlidersHorizontal, FolderPlus } from 'lucide-react-native';
-import { useDemo } from '../../demo';
-import Surface from '../../Surface';
+import { useDemo } from '../lib/demo';
+import Surface from '../components/Surface';
 
 const samples = [
   {name:'redbox-web',branch:'main',age:'2h'},

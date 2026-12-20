@@ -6,9 +6,9 @@ import {router} from 'expo-router';
 import * as Speech from 'expo-speech';
 import * as store from 'expo-secure-store';
 import * as notifications from 'expo-notifications';
-import {spokenChoice} from './spoken';
+import {spokenChoice} from '../lib/spoken';
 import {create} from 'zustand';
-import {request} from './github';
+import {request} from '../lib/github';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Cube,Glow} from './ChatArt';
 import Surface from './Surface';
@@ -139,7 +139,7 @@ export function DecisionCard({d,name,answer}:{d:Decision;name:string;answer:(v:s
    listen(true);describe('Starting microphone…');
    try{
      await Speech.stop();
-     const {ExpoSpeechRecognitionModule:mic}=require('expo-speech-recognition') as typeof import('expo-speech-recognition');
+     const {ExpoSpeechRecognitionModule:mic}=await import('expo-speech-recognition');
      if(!active)return;
      const permission=await mic.requestPermissionsAsync();
      if(!active)return;
@@ -182,7 +182,7 @@ export function DecisionCard({d,name,answer}:{d:Decision;name:string;answer:(v:s
    void Speech.stop().then(()=>Speech.speak(d.question+' '+d.choices.join(', or ')+'.',{language:'en-US'})).catch(()=>{});
  }
  const speakRef=useRef(speak);
- speakRef.current=speak;
+ useEffect(()=>{speakRef.current=speak;});
  useEffect(()=>{
    if(Platform.OS==='web'){
      const open=(e:MessageEvent)=>{if(e.data?.redboxCall===d.id)set('ring');};
@@ -246,7 +246,7 @@ function CallScreen({name,question,talking,caption,answer,decline,children}:{
  name:string;question:string;talking:boolean;caption:string;answer:()=>void;decline:()=>void;children:React.ReactNode
 }){
  const {height,width}=useWindowDimensions();
- const pulse=useRef(new Animated.Value(0)).current;
+ const [pulse]=useState(()=>new Animated.Value(0));
  const [reduceMotion,setReduceMotion]=useState(false);
  const size=Math.min(width*.52,height*(talking?.19:.31),240);
  useEffect(()=>{

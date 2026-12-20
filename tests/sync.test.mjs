@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {merge,delta,ignore} from './sync.mjs';
+import {merge,delta,ignore} from '../server/sync.mjs';
 test('shell edits preserve prior changes and produce deletions, additions and reversions',async()=>{
  const initial=[{path:'a',original:'1',content:'2',mode:'100644'}];
  const base=new Map([['a','2'],['b','3']]);

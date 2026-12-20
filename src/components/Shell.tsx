@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {View,Text,Pressable,Platform} from 'react-native';
 import {WebView} from 'react-native-webview';
-import {base,request} from './github';
+import {base,request} from '../lib/github';
 
 type EventData={cols?:number;rows?:number;input?:string};
-export default function Shell({id,session,output,disconnect}:{disconnect:React.MutableRefObject<null|(()=>Promise<void>)>;id:string;session:string;output:string}){
+export default function Shell({id,session,output,onDisconnect}:{onDisconnect:(fn:null|(()=>Promise<void>))=>void;id:string;session:string;output:string}){
  const frame=useRef<HTMLIFrameElement>(null);
  const native=useRef<WebView<unknown>>(null);
  const size=useRef({cols:40,rows:15});
@@ -35,7 +35,7 @@ export default function Shell({id,session,output,disconnect}:{disconnect:React.M
    let stopped=false,seq=0,offset=0;
    let resolveClose!:()=>void;
    const closed=new Promise<void>(resolve=>{resolveClose=resolve;});
-   disconnect.current=()=>{stopped=true;set('Syncing…');start(false);return closed;};
+   onDisconnect(()=>{stopped=true;start(false);return closed;});
    const call=(action:string,data={})=>request('workspace',session,undefined,{id,action,...data});
    async function run(){
     let failures=0;
@@ -64,12 +64,12 @@ export default function Shell({id,session,output,disconnect}:{disconnect:React.M
       live.current=false;
       try{await call('shellStop');}catch{warn('Could not confirm the final sync. Check Review.');}
       if(!stopped)start(false);
-      disconnect.current=null;resolveClose();set('Offline');
+      onDisconnect(null);resolveClose();set('Offline');
     }
    }
    void run();
-   return ()=>{stopped=true;live.current=false;};
- },[id,session,active,disconnect]);
+   return ()=>{stopped=true;live.current=false;onDisconnect(null);};
+ },[id,session,active,onDisconnect]);
  const label={color:'#eee',fontSize:13,fontFamily:'Regular'};
  return <View style={{flex:1,gap:10}}>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>

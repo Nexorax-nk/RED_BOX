@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Image, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
-const artwork = require('./assets/redbox.png');
+const artwork = require('../../assets/redbox.png');
 
 export default function Preloader() {
   const { width, height } = useWindowDimensions();
   const logoWidth = Math.min(width * 0.82, height * 0.52, 360);
   const logoHeight = logoWidth * 1672 / 941;
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const [reduceMotion, setReduceMotion] = useState(true);
 
   useEffect(() => {

@@ -3,7 +3,8 @@ param(
  [ValidatePattern('^redbox-svc-[a-zA-Z0-9-]+$')] [string]$Stack='redbox-svc-runtime'
 )
 $ErrorActionPreference='Stop'
-Set-Location $PSScriptRoot
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
 $env:AWS_REGION='us-east-2'
 if (!$env:AWS_PROFILE) {$env:AWS_PROFILE='redbox'}
 $aws=Join-Path $env:LOCALAPPDATA 'Programs/Amazon/AWSCLIV2/aws.exe'
@@ -13,7 +14,7 @@ function Invoke-RedboxAws {
   if ($LASTEXITCODE) { throw 'AWS command failed' }
 }
 if ($Action -eq 'deploy') {
- Invoke-RedboxAws cloudformation deploy --stack-name $Stack --template-file services.yaml --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
+ Invoke-RedboxAws cloudformation deploy --stack-name $Stack --template-file (Join-Path $PSScriptRoot 'services.yaml') --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
  return
 }
 if ($Action -eq 'remove') {
@@ -35,9 +36,9 @@ foreach ($item in $deployment.Outputs) {
 }
 if ($Action -eq 'verify') {
  if (!$Stack.StartsWith('redbox-svc-check-')) {throw 'Verification requires an isolated redbox-svc-check- stack'}
- node services-check.mjs
+ node tests/services-check.mjs
  if ($LASTEXITCODE) {throw 'Integration check failed'}
  Invoke-RedboxAws cloudwatch describe-alarms --alarm-names $alarm --query 'MetricAlarms[].AlarmName'
 } else {
- node --env-file-if-exists=.env.local preview.mjs
+ node --env-file-if-exists=.env.local server/preview.mjs
 }

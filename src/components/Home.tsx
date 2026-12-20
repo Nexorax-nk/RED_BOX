@@ -1,7 +1,7 @@
 import {AgentHub} from './AgentHub';
-import {useGithub} from './github';
+import {useGithub} from '../lib/github';
 import { router } from 'expo-router';
-import { useDemo } from './demo';
+import { useDemo } from '../lib/demo';
 import Agents, { useAgentDemo } from './Agents';
 import Workspaces from './Workspaces';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -59,7 +59,7 @@ export default function Home({exit}:{exit:()=>void}) {
   }
   function art(x:number,y:number,a:number,b:number) {
     return <View style={{width:a*s,height:b*s,overflow:'hidden'}}>
-      <Image fadeDuration={0} accessible={false} source={require('./assets/dashboard.png')}
+      <Image fadeDuration={0} accessible={false} source={require('../../assets/dashboard.png')}
         style={{position:'absolute',left:-x*s,top:-y*s,width:941*s,height:1672*s}}/>
     </View>;
   }

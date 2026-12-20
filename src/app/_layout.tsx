@@ -1,4 +1,4 @@
-import '../fields.css';
+import '../styles/fields.css';
 import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
 import { Geist_400Regular } from '@expo-google-fonts/geist/400Regular';

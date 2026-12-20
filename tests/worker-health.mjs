@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {setTimeout as wait} from 'node:timers/promises';
-import {services} from './services.mjs';
+import {services} from '../server/services.mjs';
 
 const cloud=services();
 if(!cloud)throw Error('Load the deployed service settings before checking the worker.');

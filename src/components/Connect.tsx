@@ -8,9 +8,9 @@ import * as Haptics from 'expo-haptics';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ArrowRight, Play } from 'lucide-react-native';
 
-import { request, useGithub } from './github';
+import { request, useGithub } from '../lib/github';
 import { defaults } from './Profile';
-import { useDemo } from './demo';
+import { useDemo } from '../lib/demo';
 import { router } from 'expo-router';
 
 type Flow = { id: string; code: string; interval: number };
@@ -58,7 +58,7 @@ const ConnectArtwork = memo(function ConnectArtwork({ x, y, w, h, displayW, disp
       <Image
         fadeDuration={0}
         accessible={false}
-        source={require('./assets/connect.png')}
+        source={require('../../assets/connect.png')}
         resizeMode="stretch"
         style={{
           position: 'absolute',

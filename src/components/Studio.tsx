@@ -5,7 +5,7 @@ import {FlatList,Modal,ActivityIndicator,View,Text,Pressable,TextInput,ScrollVie
 import {SafeAreaView} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {ChevronLeft,FileCode2,Equal,Folder,House,Terminal,GitPullRequest,ArrowUp,Sparkle,Activity,X,ChevronDown} from 'lucide-react-native';
-import {request} from './github';
+import {request} from '../lib/github';
 import {Cube,Glow} from './ChatArt';
 
 const serif=Platform.select({ios:'Georgia',web:'Georgia, serif',default:'serif'});
@@ -18,7 +18,7 @@ const LiveStatus=memo(function LiveStatus({running,busy,id,session,progress,free
   const [phase,report]=useState('');
   const [seconds,tick]=useState(0);
   useEffect(()=>{
-    if(!running){report('');tick(0);return;}
+    if(!running)return;
     const start=Date.now();
     const controller=new AbortController();
     let polling=false;
@@ -33,13 +33,21 @@ const LiveStatus=memo(function LiveStatus({running,busy,id,session,progress,free
     },1200);
     return ()=>{clearInterval(timer);controller.abort();};
   },[running,id,session]);
-  return <Timeline live={busy} label={busy?(phase||'Planning')+' · '+duration(seconds):'Task paused'} lines={progress} freeze={freeze}/>;
+  const shownPhase=running?phase:'';
+  const shownSeconds=running?seconds:0;
+  return <Timeline live={busy} label={busy?(shownPhase||'Planning')+' · '+duration(shownSeconds):'Task paused'} lines={progress} freeze={freeze}/>;
 });
 
 const FileRow=memo(function FileRow({path,changed,onOpen}:{path:string;changed:boolean;onOpen:(p:string)=>void}){
   return <Pressable onPress={()=>onOpen(path)} style={[styles.row,{paddingVertical:13,borderBottomWidth:1,borderColor:'#29292a'}]}>
     <FileCode2 color={changed?'#ff3041':'#999'} size={18}/><Text numberOfLines={1} style={[styles.text,{flex:1}]}>{path}</Text>
   </Pressable>;
+});
+
+const StudioButton=memo(function StudioButton({label,onPress,disabled=false,primary=false,busy}:{label:string;onPress:()=>void;disabled?:boolean;primary?:boolean;busy:boolean}){
+  return <Pressable accessibilityRole="button" disabled={disabled||busy} onPress={onPress}
+    style={[styles.button,{alignItems:'center'},primary&&{backgroundColor:'#c31123'},(disabled||busy)&&{opacity:.45}]}>
+    <Text style={styles.text}>{label}</Text></Pressable>;
 });
 
 type Snapshot={decision?:Decision;lastPr?:string;timelines?:({seconds:number;lines:string[]}|null)[];worked?:{seconds:number;lines:string[]};activeTask?:string;pending?:boolean;progress?:string[];pushed?:string;result?:{output:string;exit:number|null};cloud:boolean;history:string[];paths:string[];changed:string[];version:number;storage:string;model?:string;pr?:string;diff?:string};
@@ -116,6 +124,8 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
     request('workspace',session,controller.signal,{id,action:'list'}).then(data=>{if(alive.current)set(data);}).catch(e=>{if(alive.current&&!controller.signal.aborted)say(e.message);});
     return ()=>{alive.current=false;controller.abort();};
   },[id,session]);
+  const stateVersion=state?.version;
+  const decisionId=state?.decision?.id;
   const run=useCallback(async(action:string,target=path)=>{
     if(lock.current)return;
     lock.current=true;
@@ -126,8 +136,8 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
     }
     wait(true);say('');
     try{
-      let data=await request('workspace',session,undefined,{id,action,path:target,version:state?.version,
-        ...(action==='edit'?{content:draft}:action==='chat'?{task}:action==='answer'?{choice:target,decisionId:state?.decision?.id}:{title})});
+      let data=await request('workspace',session,undefined,{id,action,path:target,version:stateVersion,
+        ...(action==='edit'?{content:draft}:action==='chat'?{task}:action==='answer'?{choice:target,decisionId}:{title})});
       if(!alive.current)return;
       set(data);send('');
       if(action==='chat'||action==='continue'||action==='answer'){
@@ -152,24 +162,22 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
       if(action==='chat'||action==='continue'||action==='answer'){
         const fresh=await request('workspace',session,undefined,{id,action:'list'}).catch(()=>null);
         if(fresh&&alive.current)set(fresh);
-        if(action==='chat'&&!fresh?.pending&&fresh?.version===state?.version)ask(task);
+        if(action==='chat'&&!fresh?.pending&&fresh?.version===stateVersion)ask(task);
       }
       if(alive.current)say(e instanceof Error?e.message:'Request failed');}finally{lock.current=false;if(alive.current){send('');wait(false);}}
-  },[id,session,path,draft,task,state?.version,state?.decision?.id,title]);
+  },[id,session,path,draft,task,stateVersion,decisionId,title]);
+  const registerDisconnect=useCallback((fn:null|(()=>Promise<void>))=>{disconnect.current=fn;},[]);
   const runRef=useRef(run);
-  runRef.current=run;
   const navRef=useRef(navigate);
-  navRef.current=navigate;
+  useEffect(()=>{
+    runRef.current=run;
+    navRef.current=navigate;
+  });
   const openPath=useCallback((p:string)=>{void runRef.current('read',p);},[]);
   const answerChoice=useCallback((choice:string)=>{void runRef.current('answer',choice);},[]);
   const reviewChanged=useCallback(()=>{void navRef.current('Review');},[]);
   const changedSet=useMemo(()=>new Set(state?.changed||[]),[state?.changed]);
   const renderFileItem=useCallback(({item}:{item:string})=><FileRow path={item} changed={changedSet.has(item)} onOpen={openPath}/>,[changedSet,openPath]);
-  function button(label:string,fn:()=>void,disabled=false,primary=false){
-    return <Pressable key={label} accessibilityRole="button" disabled={disabled||busy} onPress={fn}
-      style={[styles.button,{alignItems:'center'},primary&&{backgroundColor:'#c31123'},(disabled||busy)&&{opacity:.45}]}>
-      <Text style={styles.text}>{label}</Text></Pressable>;
-  }
   return <SafeAreaView style={{flex:1,backgroundColor:'#060304',alignItems:'center'}}>
     <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{width:'100%',maxWidth:600,flex:1,padding:16,gap:12}}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}><Glow/></View>
@@ -200,7 +208,7 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
       {!!(notice||(busy&&page!=='Agent')||dirty)&&<View style={styles.row}>{busy&&page!=='Agent'&&<ActivityIndicator size="small" color="#ff4357"/>}<Text style={styles.meta}>{busy?'Working…':notice||'Unsaved edits · Save before switching tabs'}</Text></View>}
       {page==='Files'&&<>
         <TextInput placeholder="Search files or enter a new path" placeholderTextColor="#aaa" style={styles.input} autoCapitalize="none" autoCorrect={false} value={query} onChangeText={search}/>
-        {!!trimmedQuery&&!state?.paths.includes(trimmedQuery)&&button('New file · '+trimmedQuery,()=>run('read',trimmedQuery))}
+        {!!trimmedQuery&&!state?.paths.includes(trimmedQuery)&&<StudioButton busy={busy} label={'New file · '+trimmedQuery} onPress={()=>run('read',trimmedQuery)}/>}
         {!state?<View style={[styles.row,{paddingVertical:20,justifyContent:'center'}]}><ActivityIndicator size="small" color="#ff4357"/><Text style={styles.meta}>Loading files…</Text></View>:
         <FlatList
           data={filteredPaths}
@@ -215,11 +223,11 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
           renderItem={renderFileItem}
         />}
       </>}
-      {page==='Editor'&&!path&&<View style={{flex:1,justifyContent:'center'}}>{button('Choose a file to edit',()=>navigate('Files'))}</View>}
+      {page==='Editor'&&!path&&<View style={{flex:1,justifyContent:'center'}}><StudioButton busy={busy} label="Choose a file to edit" onPress={()=>navigate('Files')}/></View>}
       {page==='Editor'&&!!path&&<>
         <Text style={styles.meta}>{path}</Text>
         <TextInput multiline editable={!busy} style={[styles.input,styles.code,{flex:1,textAlignVertical:'top'}]} autoCorrect={false} autoCapitalize="none" value={draft} onChangeText={edit}/>
-        <View style={styles.row}>{button('Reset',()=>edit(saved),!dirty)}{button('Save changes',()=>run('edit'),!dirty,true)}</View>
+        <View style={styles.row}><StudioButton busy={busy} label="Reset" onPress={()=>edit(saved)} disabled={!dirty}/><StudioButton busy={busy} label="Save changes" onPress={()=>run('edit')} disabled={!dirty} primary/></View>
       </>}
       {page==='Agent'&&<>
         <ChatThread
@@ -246,8 +254,8 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
           onReview={reviewChanged}
         />
         {state?.pending&&!busy&&<View style={styles.row}>
-          {!state.decision&&button('Resume task',()=>run('continue'),false,true)}
-          {button('Stop & keep edits',()=>run('stop'))}
+          {!state.decision&&<StudioButton busy={busy} label="Resume task" onPress={()=>run('continue')} primary/>}
+          <StudioButton busy={busy} label="Stop & keep edits" onPress={()=>run('stop')}/>
         </View>}
         {<View style={{flexDirection:'row',alignItems:'center',gap:10,borderRadius:32,borderWidth:1.3,borderColor:'#d42c40',padding:7,backgroundColor:'#211114',boxShadow:'0px -4px 22px #f0102928'}}>
           <TextInput multiline numberOfLines={1} accessibilityLabel="Message Redbox" editable={!busy&&!state?.pending} placeholder={running?'Working…':state?.decision?'Choose an option above':state?.pending?'Task paused':'Ask Redbox Agent…'} placeholderTextColor="#c6b9bc" value={task} onChangeText={ask}
@@ -257,7 +265,7 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
           </Pressable>
         </View>}
       </>}
-      {page==='Terminal'&&<Shell disconnect={disconnect} id={id} session={session} output={output||state?.result?.output||''}/>}
+      {page==='Terminal'&&<Shell onDisconnect={registerDisconnect} id={id} session={session} output={output||state?.result?.output||''}/>}
       {page==='Review'&&<>
         <Text style={styles.meta}>{state?.pr?'Draft PR opened':state?.pending?'Task paused · Return to Agent to resume or stop':state?.pushed?'Last push · '+state.pushed:'Workspace edits · No branch pushed'}</Text>
         <ScrollView style={{flex:1}} contentContainerStyle={{gap:10}} showsVerticalScrollIndicator={false}>
@@ -283,10 +291,10 @@ export default function Studio({id,session,name,leave}:{id:string;session:string
             </View>;
           })}
         </ScrollView>
-        {state?.pr?button('Open draft PR',()=>Linking.openURL(state.pr!)):state?.pending?button('Back to Agent',()=>go('Agent')):!!state?.changed.length&&<>
+        {state?.pr?<StudioButton busy={busy} label="Open draft PR" onPress={()=>Linking.openURL(state.pr!)}/>:state?.pending?<StudioButton busy={busy} label="Back to Agent" onPress={()=>go('Agent')}/>:!!state?.changed.length&&<>
           <TextInput accessibilityLabel="Pull request title" style={styles.input} value={title} onChangeText={rename} maxLength={120}/>
           <Text style={[styles.meta,{fontSize:12}]}>Continue editing after publishing. Your next push creates a new branch.</Text>
-          {button('Push branch & create draft PR',()=>run('publish'),!title.trim()||!state.diff,true)}
+          <StudioButton busy={busy} label="Push branch & create draft PR" onPress={()=>run('publish')} disabled={!title.trim()||!state.diff} primary/>
         </>}
       </>}
       <View style={{flexDirection:'row',justifyContent:'space-evenly',paddingVertical:3}}>

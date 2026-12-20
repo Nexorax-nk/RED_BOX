@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advance,infer,intent,rank,routeModels} from './coding.mjs';
+import {advance,infer,intent,rank,routeModels} from '../server/coding.mjs';
 test('task complexity, failed checks and long investigations escalate to 120B',()=>{
  const models=['openai.gpt-oss-20b','openai.gpt-oss-120b'];
  const goal='Fix the README typo';
@@ -38,7 +38,7 @@ test('recovers a wrapped reply and switches models on prose',async()=>{
  assert.deepEqual(result.step.paths,['add.py']);
 });
 
-import {decisionFor} from './decisions.mjs';
+import {decisionFor} from '../server/decisions.mjs';
 test('auth decisions use the user request, not unrelated repository names',()=>{
  const paths=['public/google.svg','src/email.ts','src/auth/index.ts'];
  assert.equal(decisionFor('Implement the authentication for thai website',paths)?.kind,'auth');

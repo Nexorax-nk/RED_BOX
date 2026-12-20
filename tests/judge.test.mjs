@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {judgeControls} from './judge.mjs';
+import {judgeControls} from '../server/judge.mjs';
 
 test('judge controls verify invite codes, expiry and per-user quotas',()=>{
   const middlewares=[];

@@ -1,4 +1,4 @@
-import { request, useGithub } from './github';
+import { request, useGithub } from '../lib/github';
 import Surface from './Surface';
 import { Cube } from './ChatArt';
 import { useCallback, useEffect, useState } from 'react';
@@ -36,41 +36,45 @@ export default function Profile({profile,update,scale:s,light,projects,navigate,
   const initials = profile.name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase() || '?';
   const {account,repos,refresh,loading,error}=useGithub();
   const isJudgeBuild = process.env.EXPO_PUBLIC_JUDGE === '1';
-  const [usage, setUsage] = useState<JudgeUsage | null | undefined>(() =>
-    account ? usageCache.get(account.session) : undefined
-  );
+  const [usageState, setUsageState] = useState<{ session: string; data: JudgeUsage | null }>();
   const [usageLoading, setUsageLoading] = useState(false);
   const [usageError, setUsageError] = useState('');
-  const syncUsage = useCallback(async (signal?: AbortSignal) => {
+  const syncUsage = useCallback(async () => {
     if (!account) return;
     setUsageLoading(true);
     setUsageError('');
     try {
-      const data = await request('usage', account.session, signal);
-      if (signal?.aborted) return;
+      const data = await request('usage', account.session);
       const next: JudgeUsage | null = data?.judge ?? null;
       usageCache.set(account.session, next);
-      setUsage(next);
+      setUsageState({ session: account.session, data: next });
     } catch (e) {
-      if (!signal?.aborted) {
-        setUsageError(e instanceof Error ? e.message : 'Could not load quotas.');
-      }
+      setUsageError(e instanceof Error ? e.message : 'Could not load quotas.');
     } finally {
-      if (!signal?.aborted) setUsageLoading(false);
+      setUsageLoading(false);
     }
   }, [account]);
   useEffect(() => {
-    if (!account) {
-      setUsage(undefined);
-      setUsageError('');
-      return;
-    }
-    const cached = usageCache.get(account.session);
-    if (cached !== undefined) setUsage(cached);
+    if (!account) return;
     const controller = new AbortController();
-    void syncUsage(controller.signal);
+    request('usage', account.session, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const next: JudgeUsage | null = data?.judge ?? null;
+        usageCache.set(account.session, next);
+        setUsageState({ session: account.session, data: next });
+        setUsageError('');
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) {
+          setUsageError(e instanceof Error ? e.message : 'Could not load quotas.');
+        }
+      });
     return () => controller.abort();
-  }, [account, syncUsage]);
+  }, [account]);
+  const usage = account
+    ? (usageState?.session === account.session ? usageState.data : usageCache.get(account.session))
+    : undefined;
   const repositories = account?repos.map(r=>r.name): [...new Set([...projects,'demo-app','mobile-ui','docs','cli','design-system','worker'])];
   const pullRequests = [
     'Update dashboard layout', 'Handle API timeouts', 'Improve onboarding', 'Add profile settings',

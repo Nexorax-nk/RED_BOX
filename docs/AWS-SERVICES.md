@@ -2,7 +2,7 @@
 
 The stack adds an IAM-protected POST /jobs HTTP API, an encrypted SQS queue with a dead-letter queue, a DynamoDB TTL table, and a CloudWatch dead-letter alarm. The Redbox/Agent namespace receives completion, failure, stop and duration metrics. CloudWatch retains historical datapoints after stack deletion.
 
-With REDBOX_TABLE, REDBOX_QUEUE and REDBOX_GATEWAY set in .env.local, npm run preview starts the AWS worker alongside Express. Run only one instance. To verify the running worker without sending code to a model, run `node --env-file=.env.local worker-health.mjs`. It checks unsigned rejection, sends a signed probe through API Gateway and SQS, and waits for the worker to publish a CloudWatch metric and acknowledge through DynamoDB. Remove these three settings before switching back to inline processing.
+With REDBOX_TABLE, REDBOX_QUEUE and REDBOX_GATEWAY set in .env.local, npm run preview starts the AWS worker alongside Express. Run only one instance. To verify the running worker without sending code to a model, run `node --env-file=.env.local tests/worker-health.mjs`. It checks unsigned rejection, sends a signed probe through API Gateway and SQS, and waits for the worker to publish a CloudWatch metric and acknowledge through DynamoDB. Remove these three settings before switching back to inline processing.
 
 ## Disposable AWS verification
 
@@ -11,10 +11,10 @@ Use PowerShell in the project root after npm ci. Use an authenticated redbox AWS
 ~~~powershell
 $name = 'redbox-svc-check-' + [guid]::NewGuid().ToString()
 try {
-  ./services.ps1 deploy $name
-  ./services.ps1 verify $name
+  ./infra/services.ps1 deploy $name
+  ./infra/services.ps1 verify $name
 } finally {
-  ./services.ps1 remove $name
+  ./infra/services.ps1 remove $name
 }
 ~~~
 
@@ -25,11 +25,11 @@ Verification submits a synthetic authentication decision through the real worksp
 Keep the existing workspace stack and local .env.local. Stop the standalone preview before starting a second server on port 8190.
 
 ~~~powershell
-./services.ps1 deploy
-./services.ps1 serve
+./infra/services.ps1 deploy
+./infra/services.ps1 serve
 ~~~
 
-To retire this stack, stop the server after draining jobs and run ./services.ps1 remove. This deletes the table, queues and alarm. It does not delete the separate workspace stack. Restart npm run preview for the original inline processing mode.
+To retire this stack, stop the server after draining jobs and run ./infra/services.ps1 remove. This deletes the table, queues and alarm. It does not delete the separate workspace stack. Restart npm run preview for the original inline processing mode.
 
 ## Operating boundaries
 

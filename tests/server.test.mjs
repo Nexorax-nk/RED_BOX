@@ -4,7 +4,7 @@ import {once} from 'node:events';
 
 test('GitHub device login, scoped paginated repositories, file access and logout',async t=>{
   process.env.GITHUB_CLIENT_ID='fixture';
-  const {default:app}=await import('./server.mjs');
+  const {default:app}=await import('../server/server.mjs');
   const server=app.listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>server.close());

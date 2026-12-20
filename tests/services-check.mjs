@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile,unlink} from 'node:fs/promises';
-import {jobs,services} from './services.mjs';
+import {jobs,services} from '../server/services.mjs';
 
 const cloud=services();
 if(!cloud||!process.env.REDBOX_TABLE.startsWith('redbox-svc-check-'))throw Error('Use a disposable stack');
 delete process.env.REDBOX_BUCKET;
 process.env.REDBOX_MODEL='openai.fixture';
-const {workspace}=await import('./workspace.mjs');
+const {workspace}=await import('../server/workspace.mjs');
 const id=randomUUID(), repo='fixture/example', owner=123;
 const file='.redbox/'+owner+'-'+id+'.json';
 const session={owner,allowed:new Set([repo]),expires:Date.now()/1000+300};

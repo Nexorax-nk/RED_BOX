@@ -14,7 +14,7 @@ test('snapshot edits are isolated and publication uses only a new draft branch',
   process.env.AWS_BEARER_TOKEN_BEDROCK='test';
   process.env.AWS_ACCESS_KEY_ID='fixture';
   process.env.AWS_SECRET_ACCESS_KEY='fixture';
-  const {workspace}=await import('./workspace.mjs');
+  const {workspace}=await import('../server/workspace.mjs');
   const writes=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(url.includes('/chat/completions'))return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({action:'search',query:'test'})}}]});

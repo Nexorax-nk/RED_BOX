@@ -3,6 +3,10 @@ import {workspace} from './workspace.mjs';
 import {services,jobs,sessionKey} from './services.mjs';
 import express from 'express';
 import { randomUUID } from 'node:crypto';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverDir = dirname(fileURLToPath(import.meta.url));
 
 const app = express();
 const client_id = process.env.GITHUB_CLIENT_ID;
@@ -19,7 +23,7 @@ const controls=judgeControls(app);
 const pass=(_req,_res,next)=>next();
 app.get('/health',(_req,res)=>res.json({status:'ready',worker:!!worker}));
 app.use('/term',express.static('node_modules/@xterm/xterm'));
-app.get('/terminal.html',(req,res)=>res.sendFile('terminal.html',{root:'.'}));
+app.get('/terminal.html',(req,res)=>res.sendFile('terminal.html',{root:serverDir}));
 app.use(express.static('dist'));
 app.get(['/new-workspace','/workspace'], (req,res)=>res.sendFile('index.html',{root:'dist'}));
 app.use('/auth', (req, res, next) => {

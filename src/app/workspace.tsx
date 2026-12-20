@@ -1,14 +1,14 @@
-import Studio from '../../Studio';
-import {useGithub} from '../../github';
-import GithubFiles from '../../GithubFiles';
+import Studio from '../components/Studio';
+import {useGithub} from '../lib/github';
+import GithubFiles from '../components/GithubFiles';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowUp, AudioLines, Equal, Folder, House, Mic, Plus, Sparkle, Terminal, X } from 'lucide-react-native';
-import { Cube, Glow } from '../../ChatArt';
-import { useDemo } from '../../demo';
+import { Cube, Glow } from '../components/ChatArt';
+import { useDemo } from '../lib/demo';
 
 const tabs=[['Chat',House],['Terminal',Terminal],['Files',Folder]] as const;
 type Tab=typeof tabs[number][0];

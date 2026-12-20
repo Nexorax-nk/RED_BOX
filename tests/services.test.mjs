@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {jobs,services,sessionKey} from './services.mjs';
+import {jobs,services,sessionKey} from '../server/services.mjs';
 function rig(){
  const records=new Map(),sent=[],steps=[];
  const cloud={get:async k=>records.get(k),put:async(k,v)=>records.set(k,v),
