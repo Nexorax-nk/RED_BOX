@@ -45,7 +45,7 @@
 
 | Resource | Details / Link | Purpose |
 | :--- | :--- | :--- |
-| **Android Installable APK (`v1.0.0`, build `2`)** | [**Download Redbox APK**](https://expo.dev/artifacts/eas/hr52egctcefNdzL6-5xVzhhIskckgqc-EnXgk2C0seQ.apk) | Signed internal release APK (`app.redbox.mobile`) with one-time onboarding & live quota meter |
+| **Android Installable APK (`v1.0.0`, build `2`)** | [**Download Redbox APK (Google Drive)**](https://drive.google.com/file/d/18buQsaex4d5HA6CQKmc8KCK0XE7bYBds/view?usp=sharing) · [EAS Mirror](https://expo.dev/artifacts/eas/hr52egctcefNdzL6-5xVzhhIskckgqc-EnXgk2C0seQ.apk) | Signed internal release APK (`app.redbox.mobile`) with one-time onboarding & live quota meter |
 | **Private Judge Access** | *Invite code shared privately in submission* | Timing-safe SHA-256 invite check (`server/judge.mjs`) with 30-day review window (**until Jan 20, 2027**) |
 | **Live Cloud Endpoint** | `https://yvph9glr56.execute-api.us-east-2.amazonaws.com` | Public HTTPS API Gateway v2 → VPC Link → Cloud Map SRV → ECS Fargate (`us-east-2`) |
 | **GitHub Repository** | [https://github.com/Nexorax-nk/RED_BOX](https://github.com/Nexorax-nk/RED_BOX) | Full source code for Expo client, Express/AWS orchestrator, IaC stacks, and unit tests |
@@ -304,10 +304,10 @@ RED_BOX/
 ## Judge Evaluation & Local Setup
 
 ### Judge Evaluation (Android APK)
-1. Download and install the APK: [**Redbox v1.0.0 APK**](https://expo.dev/artifacts/eas/hr52egctcefNdzL6-5xVzhhIskckgqc-EnXgk2C0seQ.apk) *(uninstall any prior debug build of `app.redbox.mobile` first)*.
-2. Complete the one-time intro slides, tap **Continue with GitHub**, and enter the **private invite code** from the submission.
-3. Approve the GitHub Device Flow code in your browser and grant **Redbox-Nexorax** access to a **disposable repository** with an initial commit.
-4. Create a workspace and try **Ask Redbox Agent** (try *"Add auth"* to trigger an incoming Agent Call, or *"/pr"* to generate a Diff & Draft PR), **Terminal** (Fargate Bash), and **Profile → Daily Review Quotas**.
+1. Download and install the APK: [**Redbox v1.0.0 APK (Google Drive)**](https://drive.google.com/file/d/18buQsaex4d5HA6CQKmc8KCK0XE7bYBds/view?usp=sharing) *(or [EAS Mirror](https://expo.dev/artifacts/eas/hr52egctcefNdzL6-5xVzhhIskckgqc-EnXgk2C0seQ.apk); uninstall any prior debug build of `app.redbox.mobile` first)*.
+2. Complete the one-time onboarding slides (**Skip** or **Get Started**), tap **Continue with GitHub**, and enter the **private invite code** from the submission.
+3. Copy the GitHub Device Flow code, tap **Open GitHub** to approve, return to Redbox, and tap **Manage GitHub repository access** (under **New Workspace**) to install **Redbox-Nexorax** on a **disposable repository** with an initial commit, then tap **Refresh** and **Create Workspace**.
+4. Test **Ask Redbox Agent** (try *"Implement authentication"* to trigger an interactive Agent Call, or *"/pr Add a README badge"* to inspect diffs & Draft PRs), **Terminal** (AWS Fargate Bash shell), and **Profile → Daily Review Quotas**.
 
 ### Local Developer Setup
 ```bash
