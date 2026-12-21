@@ -7,7 +7,7 @@
 <p><b>Your full engineering environment in the cloud. Import GitHub repositories, orchestrate autonomous coding agents, answer voice decision calls, run sandboxed Fargate tests & live Bash terminals, and ship reviewed Draft PRs directly from your phone — powered by AWS.</b></p>
 
 <p>
-<a href="#high-level-architecture"><img src="https://img.shields.io/badge/AWS_Cloud--Native-11_Services_%C2%B7_5_Stacks-FF9900?style=for-the-badge&logo=amazonaws&logoColor=white" alt="AWS Cloud-Native"/></a>
+<a href="#hld-1--complete-system-architecture"><img src="https://img.shields.io/badge/AWS_Cloud--Native-11_Services_%C2%B7_5_Stacks-FF9900?style=for-the-badge&logo=amazonaws&logoColor=white" alt="AWS Cloud-Native"/></a>
 <a href="#core-features"><img src="https://img.shields.io/badge/Mobile-React_Native_0.88_%C2%B7_Expo_58-0F172A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React Native"/></a>
 <a href="#demo-video"><img src="https://img.shields.io/badge/Demo_Video-Walkthrough_Slot-DC2626?style=for-the-badge&logo=youtube&logoColor=white" alt="Demo Video"/></a>
 <a href="#license"><img src="https://img.shields.io/badge/License-MIT-0D9488?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License"/></a>
@@ -61,14 +61,15 @@
 2. [Problem Statement](#problem-statement)
 3. [Solution Overview](#solution-overview)
 4. [Core Features](#core-features)
-5. [High-Level Architecture](#high-level-architecture)
-6. [Developer-in-the-Loop Voice Call Flow](#developer-in-the-loop-voice-call-flow)
-7. [AWS Integration Deep Dive](#aws-integration-deep-dive)
-8. [Autonomous Coding Agent Pipeline](#autonomous-coding-agent-pipeline)
-9. [Security, Isolation & Cost Governance](#security-isolation--cost-governance)
-10. [Repository Structure](#repository-structure)
-11. [Judge Evaluation & Local Setup](#judge-evaluation--local-setup)
-12. [License](#license)
+5. [HLD 1 — Complete System Architecture](#hld-1--complete-system-architecture)
+6. [HLD 2 — AWS Cloud Infrastructure & Routing](#hld-2--aws-cloud-infrastructure--routing)
+7. [HLD 3 — Autonomous Coding Agent Architecture](#hld-3--autonomous-coding-agent-architecture)
+8. [UML Sequence Diagram — Agent Call & Execution Flow](#uml-sequence-diagram--agent-call--execution-flow)
+9. [AWS Services Deep Dive](#aws-services-deep-dive)
+10. [Security, Isolation & Cost Governance](#security-isolation--cost-governance)
+11. [Repository Structure](#repository-structure)
+12. [Judge Evaluation & Local Setup](#judge-evaluation--local-setup)
+13. [License](#license)
 
 ---
 
@@ -122,103 +123,195 @@ Modern software engineering stops the moment a developer steps away from their l
 
 ---
 
-## High-Level Architecture
+## HLD 1 — Complete System Architecture
 
-### 1. End-to-End AWS Cloud Infrastructure (`us-east-2` & `us-east-1`)
+Redbox separates **lightweight mobile presentation** from **stateful orchestration** and **ephemeral compute isolation**, so phones remain fast while heavyweight compilation, inference, and Git operations run reliably in the cloud.
 
 ```mermaid
 flowchart TB
-    Dev["Developer / Judge Phone\nExpo 58 · React Native 0.88"] -->|"HTTPS + X-Redbox + Invite / Session"| APIGW["Amazon API Gateway v2\nyvph9glr56 · Throttled Stage"]
-    APIGW -->|"Private Integration (VPC Link)"| CloudMap["AWS Cloud Map\nPrivateDnsNamespace · SRV :8190"]
+    Dev(["Developer / Judge"]) --> Client
 
-    subgraph VPC["Amazon VPC (us-east-2)"]
-        CloudMap --> Server["ECS Fargate Backend\nserver/preview.mjs (512 CPU · 1024 MB)"]
-        subgraph Sandbox["Isolated Sandbox Pool"]
-            Worker["ECS Fargate Worker\nTest Runner (timeout 180s)"]
-            ShellC["ECS Fargate Terminal\nInteractive Bash (timeout 1800s)"]
-        end
+    subgraph Client["Mobile Client Plane (Expo 58 · React Native 0.88)"]
+        Onboard["Preloader + One-Time Intro\nSecureStore Flag"]
+        AuthUI["Invite Gate + GitHub Device Flow\nInvite.tsx · Connect.tsx"]
+        HomeUI["Home + Workspaces + Profile\nDaily Quotas · Demo Store"]
+        StudioUI["Workspace IDE (Studio.tsx)\nAgent Chat · Files · Diff Review"]
+        ShellUI["Live Cloud Terminal\nxterm.js WebView (Shell.tsx)"]
+        CallUI["Incoming Call Screen & Voice\nAgentHub.tsx · Expo Speech"]
     end
 
-    Server -->|"RunTask / Describe / Stop"| Worker
-    Server -->|"RunTask + .keys/.out Polling"| ShellC
-    Server -->|"Device Flow · Tarballs · Draft PRs"| GitHub["GitHub REST API\n(Redbox-Nexorax App)"]
+    Client -->|"HTTPS REST + X-Redbox Header"| Edge["API Ingress & Rate Control\nAPI Gateway yvph9glr56 → Cloud Map SRV"]
+    Edge --> Orch["Express 5 Orchestrator & SQS Worker\nserver/preview.mjs · server.mjs · judge.mjs"]
 
-    Server -->|"Snapshots & Workspace Diffs"| S3["Amazon S3 (AES-256)\nLifecycle: jobs/ 1d · Bucket 35d"]
-    Worker -->|"Presigned Input / Output"| S3
-    ShellC -->|"Presigned Sync Deltas"| S3
+    Orch -->|"OAuth · Trees · Tarballs · Draft PRs"| GitHub[("GitHub App & REST API\nRedbox-Nexorax")]
+    Orch -->|"Agent Inference & Escalation"| AI["Amazon Bedrock + Amazon Polly\ngpt-oss-20b / 120b · Joanna Voice"]
+    Orch -->|"Async Dispatch & Lease State"| QueueState["API Gateway IAM → SQS + DLQ\nDynamoDB TTL Session/Job Store"]
+    Orch -->|"Snapshots · Overlays · Diffs"| Storage[("Amazon S3 AES-256\nWorkspace State & IO")]
+    Orch -->|"RunTask · StopTask"| Compute["AWS Fargate Sandboxes\nTest Runner + Interactive Bash PTY"]
 
-    Server -->|"SigV4 POST /jobs"| JobsGW["API Gateway IAM Dispatch\n4tsawb27og"]
-    JobsGW --> SQS["Amazon SQS + DLQ\n120s Visibility · 3 Retries"]
-    SQS -->|"Long Poll + 40s Heartbeat"| Server
-    Server -->|"Session & Job State (TTL)"| DDB["Amazon DynamoDB\nConsistentRead + Auto TTL"]
-
-    Server -->|"20B Fast / 120B Escalation"| Bedrock["Amazon Bedrock Mantle\nopenai.gpt-oss-20b & 120b"]
-    Server -->|"Spoken Choice MP3"| Polly["Amazon Polly\nJoanna Neural/Standard Voice"]
-    Server -->|"Logs, Metrics & DLQ Alarm"| CW["Amazon CloudWatch\n/ecs/redbox-judge-server + Redbox/Agent"]
-
-    Budget["AWS Budgets ($100/mo)\nRedboxJudges100 (us-east-1)"] -->|"Actual > 100%"| SNS["Amazon SNS\nredbox-judge-budget-shutdown"]
-    SNS -->|"Invoke"| Lambda["AWS Lambda\nRedboxJudgeBudgetShutdown"]
-    Lambda -.->|"Throttle Stage to 0"| APIGW
-    Lambda -.->|"DesiredCount = 0 + StopTasks"| Server
+    Compute -->|"Presigned S3 IO & Delta Sync"| Storage
+    Orch -->|"Metrics & Logs"| Monitor["Amazon CloudWatch\nLogs · Redbox/Agent Metrics · Alarms"]
+    Monitor -.->|"Budget $100 Trigger"| BudgetCut["AWS Budgets → SNS → Shutdown Lambda\nAuto-Throttle & Scale ECS to 0"]
 ```
-
-### 2. Why This Split Control & Execution Plane Works
-- **Fast Mobile UX (`< 2s` API turns):** API Gateway HTTP API enforces a hard 30s timeout. Rather than holding HTTP sockets open during 60–90s LLM/test cycles, `chat` and `answer` immediately commit job state and enqueue work via IAM-signed `POST /jobs` → SQS, letting the client poll lightweight `continue` & `activity` endpoints cleanly.
-- **No Unbounded Idle Work:** When `services.mjs` processes SQS jobs, a `40s` heartbeat extends SQS `120s` visibility while processing; if a delivery fails 3 times, SQS moves it to the **Dead Letter Queue** and triggers the CloudWatch DLQ alarm.
-- **Self-Contained Runtime Deployment:** `infra/judge-runtime.yaml` boots `node:22-bookworm-slim` containers that sign a SigV4 S3 `GetObject` using ECS task credentials (`169.254.170.2`) to pull the slimmed `5.5 MiB` server runtime bundle on startup — keeping GitHub/AWS secrets out of container images and APKs.
 
 ---
 
-## Developer-in-the-Loop Voice Call Flow
+## HLD 2 — AWS Cloud Infrastructure & Routing
 
-When a developer submits a prompt such as *"Add authentication"* or *"Set up payments"*, Redbox detects missing architectural choices before touching code and initiates an interactive decision call:
+This infrastructure design spans five CloudFormation templates (`infra/`) isolating ingress, worker queues, stateful storage, sandbox compute, and cross-region cost governance (`us-east-2` runtime + `us-east-1` AWS Budgets):
+
+```mermaid
+flowchart TB
+    Phone["Redbox APK / Web\napp.redbox.mobile"] -->|"1. HTTPS API Calls"| APIGW["Amazon API Gateway v2\nyvph9glr56 · 25 RPS / 50 Burst\nx-redbox-source IP Forwarding"]
+    APIGW -->|"2. Private VPC Link (feoz5q)"| CloudMap["AWS Cloud Map\nPrivateDnsNamespace redbox-review.internal\nSRV Port 8190 · TTL 15s"]
+
+    subgraph VPC["Amazon VPC (vpc-0f1efff3f777fa0f9 · us-east-2)"]
+        CloudMap --> Server["ECS Fargate Service: redbox-judge-server\n512 CPU · 1024 MB · SG sg-00ec1e21ed20621a8\nBootstraps 5.5 MB Runtime Bundle from S3"]
+
+        subgraph SandboxSG["Isolated Worker Security Group (sg-0fb1d3fbfa3783ef0 · Egress TCP 443 Only)"]
+            WorkerTask["Fargate Test Worker\nWorker-lV1KrGO6op2p:1 (256 CPU · 512 MB)\ntimeout 180s · UID 1000 · CapDrop ALL"]
+            TermTask["Fargate Bash Container\nredbox-interactive:1 (256 CPU · 512 MB)\ntimeout 1800s · script PTY · File Sync"]
+        end
+    end
+
+    Server -->|"IAM SigV4 POST /jobs"| DispatchGW["API Gateway IAM Dispatch\n4tsawb27og (Execute-API Auth)"]
+    DispatchGW -->|"AWS_PROXY SQS-SendMessage"| SQS["Amazon SQS Jobs Queue\n120s Visibility · MaxReceiveCount 3"]
+    SQS -->|"After 3 Failures"| DLQ["SQS Dead Letter Queue\n24h Retention"]
+    DLQ -->|"Visible >= 1"| Alarm["CloudWatch Alarm\nFailedJobs"]
+    SQS -->|"Long Poll + 40s Heartbeat"| Server
+
+    Server -->|"ConsistentRead + TTL expires"| DDB[("Amazon DynamoDB\nSession Hashes & Job Tracking")]
+    Server -->|"Workspace Snapshots & Diffs"| S3[("Amazon S3\nAES-256 · jobs/ 1d · Bucket 35d")]
+    WorkerTask -->|"Presigned Input / Output"| S3
+    TermTask -->|"Presigned .keys / .out Deltas"| S3
+
+    Server -->|"IAM SigV4 Bedrock Mantle"| Bedrock["Amazon Bedrock\nopenai.gpt-oss-20b & 120b"]
+    Server -->|"Speech Prompt MP3"| Polly["Amazon Polly\nJoanna Voice"]
+    Server -->|"Streams & PutMetricData"| CW["Amazon CloudWatch\n/ecs/redbox-judge-server + Redbox/Agent"]
+
+    subgraph CostGuard["Cost Circuit Breaker (us-east-1)"]
+        Budget["AWS Budgets: RedboxJudges100\n$100/mo Monthly Spend Before Credits"] -->|"ACTUAL > 100%"| SNS["Amazon SNS\nredbox-judge-budget-shutdown"]
+        SNS --> Lambda["AWS Lambda\nRedboxJudgeBudgetShutdown"]
+    end
+
+    Lambda -.->|"Throttle Stage = 0"| APIGW
+    Lambda -.->|"DesiredCount = 0 & StopTasks"| Server
+```
+
+---
+
+## HLD 3 — Autonomous Coding Agent Architecture
+
+Inside [`server/coding.mjs`](server/coding.mjs), [`server/decisions.mjs`](server/decisions.mjs), [`server/mantle.mjs`](server/mantle.mjs), and [`server/workspace.mjs`](server/workspace.mjs), user requests flow through a deterministic, safety-bounded planning and execution engine:
+
+```mermaid
+flowchart TB
+    Prompt["Developer Prompt\nchat · answer · /pr · /push · /test"] --> Intent["intent() Parser\nClassify mode: edit | push | pr | test"]
+    Intent --> Rebase["continueFromPush()\nAdvance base SHA if previous branch was pushed"]
+    Rebase --> Decide{"decisionFor()\nAmbiguous Auth or Payment?"}
+
+    Decide -->|"Yes (Choice Needed)"| Suspend["Save Pending Decision + Push Alert\nAgentHub CallScreen / Spoken Reply"]
+    Suspend -->|"Developer Choice"| Rebase
+
+    Decide -->|"No (Clear Goal)"| Preload["rank(paths, goal)\nFilter protected files (.env, .git, keys, workflows)\nAuto-load manifest / single source file"]
+    Preload --> Route["routeModels()\nSimple ─▶ gpt-oss-20b\nAuth / Refactor / Retry / Failure ─▶ gpt-oss-120b"]
+
+    Route --> Infer["infer() + extractStep()\nBedrock Mantle JSON Extraction\n429 / Daily Quota Cooldown Failover"]
+    Infer --> Step{"Step Action\n(max 28 steps)"}
+
+    Step -->|"search"| Search["Ranked Path Lookup\nTop 80 Safe Candidates"]
+    Step -->|"grep"| Grep["Parallel Content Search\n15-File Concurrent Batches"]
+    Step -->|"read"| Read["Parallel File Reader\nUp to 4 Files × 24K Chars/Chunk"]
+    Step -->|"edit"| Edit["applyUniqueEdit()\nExact ─▶ LF Normalized ─▶ Line-Trimmed Patch\nPreserves Original CRLF / LF"]
+    Step -->|"done"| Gate{"Changes or Verify Needed?"}
+
+    Search --> LoopCheck{"Stalled / Syntax Error?"}
+    Grep --> LoopCheck
+    Read --> LoopCheck
+    Edit --> LoopCheck
+
+    LoopCheck -->|"Recovery under 2"| Route
+    LoopCheck -->|"Max Retries Hit"| Pause["Save Partial Edits in Review\nReport Exact Blocker"]
+
+    Gate -->|"Code / Tests Present"| FargateTest["Execute Test Command in AWS Fargate\nnpm test / tsc / pytest"]
+    Gate -->|"Docs / Simple Non-Node"| Complete["Mark Complete & Return Summary"]
+    FargateTest -->|"Exit != 0 (runs under 3)"| Route
+    FargateTest -->|"Exit == 0"| PublishCheck{"Mode == push or pr?"}
+    Complete --> PublishCheck
+
+    PublishCheck -->|"edit / test"| ReviewReady["Edits Ready in Review Tab"]
+    PublishCheck -->|"push / pr"| GitPub["GitHub Trees & Commits API\nNew Branch redbox/id-version + Draft PR"]
+```
+
+- **Optimistic Version Locking:** Every mutation verifies `req.body.version === w.version` (`409 Conflict` on stale writes) alongside an in-memory per-workspace mutex (`locks`).
+- **Stall & Format Recovery:** Repeated identical non-progress tool outputs trigger corrective hints (up to 2 recoveries) before cleanly pausing with partial edits preserved in **Review**.
+- **Branch Continuity:** Publishing creates a new `redbox/<id>-<version>` branch and Draft PR (`draft: true`); subsequent edits advance `w.base` / `w.tree` automatically from the pushed commit so follow-up pushes stack cleanly without mutating `main`.
+
+---
+
+## UML Sequence Diagram — Agent Call & Execution Flow
+
+This UML sequence diagram traces the full developer-in-the-loop workflow from initial ambiguous prompt through voice-activated Agent Call resumption, Bedrock code generation, Fargate verification, and S3 diff persistence:
 
 ```mermaid
 sequenceDiagram
+    autonumber
     actor Dev as Developer
     participant App as Redbox Mobile (Expo)
-    participant GW as API Gateway + Express
+    participant GW as API Gateway + Express Backend
     participant DDB as DynamoDB & S3
     participant Call as CallScreen & Notifications
     participant Polly as Amazon Polly / Speech
     participant SQS as Amazon SQS Worker
-    participant Bedrock as Amazon Bedrock
+    participant Bedrock as Amazon Bedrock (20B/120B)
     participant Fargate as AWS Fargate Sandbox
+    participant GH as GitHub REST API
 
-    Dev->>App: "Implement authentication"
-    App->>GW: POST /auth/workspace (action: chat)
-    GW->>GW: decisionFor() detects missing auth provider
-    GW->>DDB: Save pending job + decision choices
-    GW-->>App: Return decision (question + choices)
+    Dev->>App: Send prompt ("Implement authentication")
+    App->>GW: POST /auth/workspace (action: chat, version)
+    GW->>GW: decisionFor() detects unspecified auth provider
+    GW->>DDB: Persist pending job + decision choices in S3/DynamoDB
+    GW-->>App: 200 OK (decision.question + choices)
 
-    alt App in Background
-        App->>Call: Trigger notification (redcall.wav)
+    alt App in Background / Minimized
+        App->>Call: Trigger high-priority alert (redcall.wav)
     end
     Dev->>Call: Tap Answer / Open Call Screen
-    Call->>Polly: Request spoken prompt
-    Polly-->>Call: Read question & choices aloud
+    Call->>Polly: Request spoken decision prompt (or local TTS)
+    Polly-->>Call: Audio stream reads question & choices
 
-    alt Voice Response
+    alt Hands-Free Voice Reply
         Dev-->>Call: Speak "Google OAuth"
         Call->>Call: expo-speech-recognition + spokenChoice()
-    else Touch Selection
+    else Touch Reply
         Dev->>Call: Tap "Google OAuth"
     end
 
-    App->>GW: POST /auth/workspace (action: answer)
+    App->>GW: POST /auth/workspace (action: answer, choice)
+    GW->>DDB: Record choice + clear pending decision (version++)
     GW->>SQS: SigV4 POST /jobs (enqueue jobId)
-    SQS->>GW: Deliver jobId to worker loop
-    GW->>Bedrock: Route task (gpt-oss-20b / 120b escalation)
-    Bedrock-->>GW: Return search / grep / read / edit JSON steps
-    GW->>Fargate: Execute test suite in isolated container
-    Fargate-->>GW: Return exit code & test output
-    GW->>DDB: Persist completed edits & diff snapshot
-    App-->>Dev: Render diff in Review & enable Draft PR
+    GW-->>App: 200 OK (pending: true)
+
+    loop Async Worker & Status Polling
+        SQS->>GW: Deliver jobId (40s heartbeat extends 120s visibility)
+        GW->>Bedrock: routeModels() + infer() coding actions
+        Bedrock-->>GW: Return search / grep / read / edit JSON steps
+        GW->>GH: Fetch missing source blobs (cached by SHA)
+        GW->>DDB: Save updated S3 diff overlay
+        App->>GW: Poll continue / activity phase
+        GW-->>App: Progress timeline snapshot
+    end
+
+    GW->>Bedrock: Model returns {"action": "done", ...}
+    GW->>Fargate: RunTask sandbox test execution (tarball + overlay)
+    Fargate-->>GW: Test exit code 0 + stdout/stderr
+    GW->>DDB: Store completion history & worked timeline
+    App-->>Dev: Render diff patches in Review (ready for Draft PR)
 ```
 
 ---
 
-## AWS Integration Deep Dive
+## AWS Services Deep Dive
 
 | AWS Service | Stack / Module | Configuration & Engineering Rationale |
 | :--- | :--- | :--- |
@@ -232,37 +325,6 @@ sequenceDiagram
 | **Amazon Polly** | [`server/workspace.mjs`](server/workspace.mjs) | `SynthesizeSpeechCommand` (`VoiceId: Joanna`, MP3) with in-memory prompt caching for voice decision calls. |
 | **CloudWatch** | [`infra/services.yaml`](infra/services.yaml), [`infra/judge-runtime.yaml`](infra/judge-runtime.yaml) | Streams container logs to `/ecs/redbox-judge-server` (7-day retention), records `Redbox/Agent` (`JobsCompleted`, `JobsFailed`, `JobDuration`, `WorkerHealthCheck`) metrics, and triggers `FailedJobs` alarm on DLQ messages `>= 1`. |
 | **AWS Budgets + SNS + Lambda** | [`infra/judge-shutdown.yaml`](infra/judge-shutdown.yaml), [`infra/judge-budget.json`](infra/judge-budget.json) | `RedboxJudges100` monitors monthly spend before credits; crossing `$100` notifies SNS in `us-east-1`, invoking `RedboxJudgeBudgetShutdown` Lambda to shut down ONLY Redbox judge ECS tasks & API throttling. |
-
----
-
-## Autonomous Coding Agent Pipeline
-
-Inside [`server/coding.mjs`](server/coding.mjs) and [`server/workspace.mjs`](server/workspace.mjs), every agent request follows a deterministic, bounded state machine:
-
-```text
-User Prompt ─▶ intent() (/pr, /push, /test, edit)
-                 │
-                 ▼
-          decisionFor() ──(Ambiguous auth/payment?)──▶ Pause + DecisionCard / Agent Call
-                 │
-                 ▼
-       Loop (max 28 steps):
-         ├─ routeModels(): 20B default ─▶ 120B on complexity, failures, steps >= 3, retries
-         ├─ infer(): JSON action extraction + 429/daily-quota cooldown failover
-         └─ advance():
-              ├─ search : rank(paths, goal) excluding .env, .git, keys, workflows
-              ├─ grep   : batched parallel content search across top 45 source files
-              ├─ read   : parallel Promise.all fetch (up to 4 files × 24K chars/chunk)
-              ├─ edit   : applyUniqueEdit() exact ─▶ LF-normalized ─▶ line-trimmed match
-              └─ done   : runs Fargate test suite automatically before completion
-                 │
-                 ▼
-      /push or /pr ─▶ Commit immutable git tree ─▶ new branch redbox/<id>-<ver> ─▶ Draft PR
-```
-
-- **Optimistic Version Locking:** Every mutation verifies `req.body.version === w.version` (returning `409 Conflict` on stale requests) alongside an in-memory per-workspace lock (`locks`).
-- **Stall & Format Recovery:** Repeated identical non-progress tool outputs trigger automatic corrective prompts (up to 2 recoveries) before cleanly pausing with saved edits intact in **Review**.
-- **Branch Continuity:** Publishing creates a new `redbox/<id>-<version>` branch and Draft PR (`draft: true`); further edits automatically advance `w.base` / `w.tree` from the pushed commit so follow-up pushes stack cleanly without rewriting history.
 
 ---
 
