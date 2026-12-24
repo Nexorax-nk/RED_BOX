@@ -2,7 +2,7 @@
 
 <img src="assets/redbox-icon.png" width="88" alt="Redbox Logo" />
 
-<h1>Redbox — Autonomous Cloud Coding Agent & Mobile IDE</h1>
+<h1>Redbox — Mobile First Agentic Cloud Development Workspace</h1>
 
 <p><b>Code anywhere. Ship cleanly — an autonomous AI engineering companion that even calls you, powered by AWS.</b></p>
 
